@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlanAI - AI Calendar Planner</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <!-- Chart.js for Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#4f46e5',
+                        secondary: '#9333ea',
+                        darkBg: '#0f172a',
+                        darkCard: '#1e293b',
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+                        'glow': '0 0 15px rgba(79, 70, 229, 0.3)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Styles & Glassmorphism */
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            transition: background-color 0.3s ease;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .dark .glass {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, #4f46e5, #9333ea);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .dark .gradient-text {
+            background: linear-gradient(135deg, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .animate-fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        .timeline-dot::before {
+            content: '';
+            position: absolute;
+            top: 24px;
+            bottom: -24px;
+            left: 5px;
+            width: 2px;
+            background: #e2e8f0;
+            z-index: 0;
+        }
+        .dark .timeline-dot::before {
+            background: #334155;
+        }
+        .timeline-item:last-child .timeline-dot::before {
+            display: none;
+        }
+
+        /* Floating Chat Widget */
+        #chat-widget {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-origin: bottom right;
+        }
+        #chat-widget.collapsed {
+            transform: scale(0);
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        /* Toast */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+        }
+        .toast {
+            transition: all 0.3s ease;
+            transform: translateX(120%);
+        }
+        .toast.show {
+            transform: translateX(0);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-darkBg dark:text-slate-200 h-screen flex overflow-hidden">
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="flex flex-col gap-2"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-64 h-full glass border-r shadow-soft hidden md:flex flex-col z-20">
+        <div class="p-6 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white font-bold text-xl shadow-glow">
+                <i class="ph ph-brain"></i>
+            </div>
+            <h1 class="text-2xl font-bold gradient-text">PlanAI</h1>
+        </div>
+        
+        <nav class="flex-1 px-4 space-y-2 mt-4" id="main-nav">
+            <a href="#" data-view="dashboard" class="nav-btn flex items-center gap-3 px-4 py-3 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-primary dark:text-indigo-400 font-medium transition-colors">
+                <i class="ph ph-squares-four text-xl"></i> Dashboard
+            </a>
+            <a href="#" data-view="calendar" class="nav-btn flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition-colors">
+                <i class="ph ph-calendar-blank text-xl"></i> Calendar
+            </a>
+            <a href="#" data-view="tasks" class="nav-btn flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition-colors">
+                <i class="ph ph-check-square text-xl"></i> My Tasks
+            </a>
+            <a href="#" data-view="ai-planner" class="nav-btn flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition-colors relative">
+                <i class="ph ph-magic-wand text-xl"></i> AI Planner
+                <span class="absolute right-3 top-3.5 w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+            </a>
+            <a href="#" data-view="analytics" class="nav-btn flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition-colors">
+                <i class="ph ph-chart-line-up text-xl"></i> Analytics
+            </a>
+            <a href="#" data-view="settings" class="nav-btn flex items-center gap-3 px-4 py-3 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition-colors">
+                <i class="ph ph-gear text-xl"></i> Settings
+            </a>
+        </nav>
+
+        <div class="p-4 border-t border-slate-200 dark:border-slate-700">
+            <div class="flex items-center gap-3 px-2">
+                <img src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=e2e8f0" alt="Profile" class="w-10 h-10 rounded-full border-2 border-primary">
+                <div>
+                    <p class="text-sm font-semibold" id="sidebar-user-name">Alex Doe</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Pro Plan</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Mobile Header (Hidden on Desktop) -->
+    <div class="md:hidden fixed top-0 w-full glass z-30 flex items-center justify-between p-4 border-b">
+        <div class="flex items-center gap-2">
+            <i class="ph ph-brain text-primary text-2xl"></i>
+            <h1 class="text-xl font-bold gradient-text">PlanAI</h1>
+        </div>
+        <button id="mobile-menu-btn" class="text-2xl p-1"><i class="ph ph-list"></i></button>
+    </div>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 h-full overflow-y-auto relative pt-16 md:pt-0">
+        
+        <!-- Header -->
+        <header class="w-full p-6 lg:px-10 flex justify-between items-center z-10">
+            <div>
+                <h2 class="text-3xl font-bold tracking-tight" id="header-greeting">Good Morning!</h2>
+                <p class="text-slate-500 dark:text-slate-400 mt-1" id="header-date">Today is ...</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <button class="relative p-2 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 transition" onclick="showToast('No new notifications', 'info')">
+                    <i class="ph ph-bell text-2xl"></i>
+                    <span class="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white dark:border-darkBg"></span>
+                </button>
+                <button class="md:hidden p-2 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 transition" id="mobile-nav-toggle">
+                    <img src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=e2e8f0" alt="Profile" class="w-9 h-9 rounded-full">
+                </button>
+            </div>
+        </header>
+
+        <!-- Views Container -->
+        <div class="px-6 pb-12 lg:px-10 w-full max-w-7xl mx-auto mt-4">
+            
+            <!-- VIEW: DASHBOARD -->
+            <div id="view-dashboard" class="view-section animate-fade-in block">
+                
+                <!-- Quick Stats -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="glass p-5 rounded-2xl shadow-soft">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Today's Tasks</p>
+                                <h3 class="text-3xl font-bold mt-1" id="stat-total-tasks">0</h3>
+                            </div>
+                            <div class="p-2 bg-blue-100 text-blue-600 rounded-lg dark:bg-blue-900/30 dark:text-blue-400"><i class="ph ph-list-numbers text-xl"></i></div>
+                        </div>
+                    </div>
+                    <div class="glass p-5 rounded-2xl shadow-soft">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Completed</p>
+                                <h3 class="text-3xl font-bold mt-1 text-emerald-500" id="stat-completed-tasks">0</h3>
+                            </div>
+                            <div class="p-2 bg-emerald-100 text-emerald-600 rounded-lg dark:bg-emerald-900/30 dark:text-emerald-400"><i class="ph ph-check-circle text-xl"></i></div>
+                        </div>
+                    </div>
+                    <div class="glass p-5 rounded-2xl shadow-soft relative overflow-hidden">
+                        <div class="absolute -right-4 -top-4 w-24 h-24 bg-gradient-to-br from-primary to-secondary rounded-full opacity-10 blur-xl"></div>
+                        <div class="flex justify-between items-start relative z-10">
+                            <div>
+                                <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Productivity Score</p>
+                                <h3 class="text-3xl font-bold mt-1 gradient-text" id="stat-score">92%</h3>
+                            </div>
+                            <div class="p-2 bg-purple-100 text-purple-600 rounded-lg dark:bg-purple-900/30 dark:text-purple-400"><i class="ph ph-lightning text-xl"></i></div>
+                        </div>
+                    </div>
+                    <div class="glass p-5 rounded-2xl shadow-soft">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Pending/Overdue</p>
+                                <h3 class="text-3xl font-bold mt-1 text-rose-500" id="stat-pending">0</h3>
+                            </div>
+                            <div class="p-2 bg-rose-100 text-rose-600 rounded-lg dark:bg-rose-900/30 dark:text-rose-400"><i class="ph ph-clock-circle text-xl"></i></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <!-- Today's Schedule -->
+                    <div class="lg:col-span-2 glass p-6 rounded-2xl shadow-soft">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-xl font-bold">Today's Schedule</h3>
+                            <button class="text-primary text-sm font-medium hover:underline flex items-center gap-1" onclick="switchView('ai-planner')">
+                                <i class="ph ph-magic-wand"></i> Plan via AI
+                            </button>
+                        </div>
+                        
+                        <div id="timeline-container" class="space-y-6 relative ml-2">
+                            <!-- Timeline items injected by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Upcoming / High Priority -->
+                    <div class="glass p-6 rounded-2xl shadow-soft h-fit">
+                        <h3 class="text-xl font-bold mb-4">Urgent Tasks</h3>
+                        <div id="urgent-tasks-container" class="space-y-3">
+                            <!-- Urgent tasks injected by JS -->
+                        </div>
+                        <button onclick="switchView('tasks')" class="w-full mt-4 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-sm font-medium transition">View All Tasks</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: TASKS -->
+            <div id="view-tasks" class="view-section animate-fade-in hidden">
+                <div class="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
+                    <h2 class="text-2xl font-bold">My Tasks</h2>
+                    <div class="flex items-center gap-3 w-full sm:w-auto">
+                        <div class="relative flex-1 sm:w-64">
+                            <i class="ph ph-magnifying-glass absolute left-3 top-3 text-slate-400"></i>
+                            <input type="text" id="task-search" placeholder="Search tasks..." class="w-full pl-10 pr-4 py-2 rounded-xl bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                        </div>
+                        <button onclick="openTaskModal()" class="bg-gradient-to-r from-primary to-secondary text-white px-4 py-2 rounded-xl font-medium shadow-glow flex items-center gap-2 hover:opacity-90 transition">
+                            <i class="ph ph-plus"></i> Add
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
+                    <button class="filter-btn active px-4 py-1.5 rounded-full bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 text-sm font-medium" data-filter="all">All</button>
+                    <button class="filter-btn px-4 py-1.5 rounded-full bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800" data-filter="today">Today</button>
+                    <button class="filter-btn px-4 py-1.5 rounded-full bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800" data-filter="high">High Priority</button>
+                    <button class="filter-btn px-4 py-1.5 rounded-full bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800" data-filter="completed">Completed</button>
+                </div>
+
+                <div class="bg-white dark:bg-darkCard rounded-2xl shadow-soft overflow-hidden border border-slate-200 dark:border-slate-700">
+                    <div id="tasks-list" class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <!-- Tasks injected by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: CALENDAR -->
+            <div id="view-calendar" class="view-section animate-fade-in hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold flex items-center gap-2">
+                        <button class="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition" onclick="changeMonth(-1)"><i class="ph ph-caret-left"></i></button>
+                        <span id="calendar-month-year">August 2026</span>
+                        <button class="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition" onclick="changeMonth(1)"><i class="ph ph-caret-right"></i></button>
+                    </h2>
+                    <button onclick="renderCalendar()" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition">Today</button>
+                </div>
+                
+                <div class="glass rounded-2xl shadow-soft p-4 border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    <div class="grid grid-cols-7 gap-px bg-slate-200 dark:bg-slate-700 rounded-t-xl overflow-hidden">
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Sun</div>
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Mon</div>
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Tue</div>
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Wed</div>
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Thu</div>
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Fri</div>
+                        <div class="bg-white dark:bg-darkCard p-2 text-center text-xs font-semibold text-slate-500 uppercase">Sat</div>
+                    </div>
+                    <div id="calendar-grid" class="grid grid-cols-7 gap-px bg-slate-200 dark:bg-slate-700 border-x border-b border-slate-200 dark:border-slate-700 rounded-b-xl">
+                        <!-- Grid cells injected by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: AI PLANNER -->
+            <div id="view-ai-planner" class="view-section animate-fade-in hidden">
+                <div class="max-w-4xl mx-auto">
+                    <div class="text-center mb-8">
+                        <div class="inline-block p-4 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-primary mb-4 shadow-glow">
+                            <i class="ph ph-magic-wand text-4xl"></i>
+                        </div>
+                        <h2 class="text-3xl font-bold mb-2">AI Planning Assistant</h2>
+                        <p class="text-slate-500 dark:text-slate-400">Let Gemini optimize your schedule based on your tasks, energy levels, and available time.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        <button onclick="quickPlan('day')" class="glass p-5 rounded-2xl text-left hover:-translate-y-1 transition-all border border-indigo-100 dark:border-indigo-900 shadow-soft group">
+                            <i class="ph ph-sun text-2xl text-amber-500 mb-3 group-hover:scale-110 transition-transform"></i>
+                            <h4 class="font-bold text-lg mb-1">Plan My Day</h4>
+                            <p class="text-xs text-slate-500">Automatically schedule today's tasks.</p>
+                        </button>
+                        <button onclick="quickPlan('week')" class="glass p-5 rounded-2xl text-left hover:-translate-y-1 transition-all border border-indigo-100 dark:border-indigo-900 shadow-soft group">
+                            <i class="ph ph-calendar-blank text-2xl text-blue-500 mb-3 group-hover:scale-110 transition-transform"></i>
+                            <h4 class="font-bold text-lg mb-1">Plan My Week</h4>
+                            <p class="text-xs text-slate-500">Spread tasks across the next 7 days.</p>
+                        </button>
+                        <button onclick="quickPlan('prioritize')" class="glass p-5 rounded-2xl text-left hover:-translate-y-1 transition-all border border-indigo-100 dark:border-indigo-900 shadow-soft group">
+                            <i class="ph ph-sort-ascending text-2xl text-emerald-500 mb-3 group-hover:scale-110 transition-transform"></i>
+                            <h4 class="font-bold text-lg mb-1">Prioritize Tasks</h4>
+                            <p class="text-xs text-slate-500">Rank tasks by urgency and importance.</p>
+                        </button>
+                    </div>
+
+                    <div class="glass p-6 rounded-2xl shadow-soft">
+                        <h3 class="font-bold text-lg mb-4">Custom AI Request</h3>
+                        <textarea id="ai-custom-prompt" rows="4" class="w-full p-4 rounded-xl bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-primary mb-4" placeholder="E.g., I have a Java project due Friday, math homework, gym at 6 PM, and I need 2 hours for studying..."></textarea>
+                        
+                        <div class="flex flex-wrap gap-4 items-center justify-between">
+                            <div class="flex items-center gap-2 text-sm text-slate-500">
+                                <span>Available Hours:</span>
+                                <input type="time" id="ai-start-time" value="09:00" class="bg-transparent border-b border-slate-300 dark:border-slate-600 focus:outline-none">
+                                <span>to</span>
+                                <input type="time" id="ai-end-time" value="18:00" class="bg-transparent border-b border-slate-300 dark:border-slate-600 focus:outline-none">
+                            </div>
+                            <button id="btn-generate-schedule" class="bg-gradient-to-r from-primary to-secondary text-white px-6 py-2.5 rounded-xl font-medium shadow-glow flex items-center gap-2 hover:opacity-90 transition">
+                                <i class="ph ph-sparkle"></i> Generate Schedule
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- AI Loading State -->
+                    <div id="ai-loading" class="hidden flex-col items-center justify-center py-12">
+                        <div class="w-12 h-12 border-4 border-indigo-200 border-t-primary rounded-full animate-spin mb-4"></div>
+                        <p class="text-primary font-medium animate-pulse text-lg">Gemini is planning your schedule...</p>
+                        <p class="text-sm text-slate-500">Analyzing tasks, deadlines, and priorities.</p>
+                    </div>
+
+                    <!-- AI Result -->
+                    <div id="ai-result-container" class="hidden mt-8 glass p-6 rounded-2xl border-l-4 border-l-secondary shadow-soft">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="font-bold text-xl flex items-center gap-2"><i class="ph ph-check-circle text-emerald-500"></i> Schedule Generated</h3>
+                            <button onclick="applyAiSchedule()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium transition">Apply Schedule</button>
+                        </div>
+                        <div id="ai-preview-list" class="space-y-3">
+                            <!-- Preview items -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: ANALYTICS -->
+            <div id="view-analytics" class="view-section animate-fade-in hidden">
+                <h2 class="text-2xl font-bold mb-6">Productivity Analytics</h2>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                    <div class="lg:col-span-2 glass p-6 rounded-2xl shadow-soft">
+                        <h3 class="font-bold mb-4">Task Completion (Past 7 Days)</h3>
+                        <div class="h-64 w-full relative">
+                            <canvas id="weeklyChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass p-6 rounded-2xl shadow-soft flex flex-col justify-center items-center text-center">
+                        <h3 class="font-bold mb-2">Most Productive Time</h3>
+                        <div class="w-24 h-24 rounded-full bg-gradient-to-br from-amber-200 to-orange-400 flex items-center justify-center text-white text-3xl shadow-lg mb-4">
+                            <i class="ph ph-sun"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold">10:00 AM</h2>
+                        <p class="text-sm text-slate-500 mt-2">You complete most tasks in the morning.</p>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="glass p-6 rounded-2xl shadow-soft">
+                        <h3 class="font-bold mb-4">Time Spent by Category</h3>
+                        <div class="h-64 w-full relative">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass p-6 rounded-2xl shadow-soft">
+                        <h3 class="font-bold mb-4">Focus Score</h3>
+                        <div class="flex items-center justify-center h-48">
+                            <div class="relative w-40 h-40">
+                                <svg class="w-full h-full" viewBox="0 0 100 100">
+                                    <circle class="text-slate-200 dark:text-slate-700 stroke-current" stroke-width="8" cx="50" cy="50" r="40" fill="transparent"></circle>
+                                    <circle class="text-primary stroke-current" stroke-width="8" stroke-linecap="round" cx="50" cy="50" r="40" fill="transparent" stroke-dasharray="251.2" stroke-dashoffset="62.8" transform="rotate(-90 50 50)"></circle>
+                                </svg>
+                                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span class="text-3xl font-bold">75%</span>
+                                    <span class="text-xs text-slate-500">Great</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="text-center text-sm text-slate-500">Based on task completion within estimated time.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: SETTINGS -->
+            <div id="view-settings" class="view-section animate-fade-in hidden max-w-3xl">
+                <h2 class="text-2xl font-bold mb-6">Settings</h2>
+                
+                <div class="glass p-6 rounded-2xl shadow-soft space-y-6">
+                    <div>
+                        <h3 class="text-lg font-bold mb-4 border-b border-slate-200 dark:border-slate-700 pb-2">Profile Details</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Display Name</label>
+                                <input type="text" id="setting-name" value="Alex Doe" class="w-full px-4 py-2 rounded-xl bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Email</label>
+                                <input type="email" value="alex@example.com" disabled class="w-full px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 opacity-70 cursor-not-allowed">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-bold mb-4 border-b border-slate-200 dark:border-slate-700 pb-2">Preferences</h3>
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h4 class="font-medium">Dark Mode</h4>
+                                    <p class="text-sm text-slate-500">Switch between light and dark themes</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="theme-toggle" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h4 class="font-medium">Notifications</h4>
+                                    <p class="text-sm text-slate-500">Enable task reminders and alerts</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-bold mb-4 border-b border-slate-200 dark:border-slate-700 pb-2">AI Planner Defaults</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Working Hours Start</label>
+                                <input type="time" id="setting-work-start" value="09:00" class="w-full px-4 py-2 rounded-xl bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Working Hours End</label>
+                                <input type="time" id="setting-work-end" value="18:00" class="w-full px-4 py-2 rounded-xl bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Default Break Duration (mins)</label>
+                                <input type="number" id="setting-break" value="15" class="w-full px-4 py-2 rounded-xl bg-white dark:bg-darkCard border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-primary">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="pt-4 flex justify-end">
+                        <button onclick="saveSettings()" class="bg-primary text-white px-6 py-2 rounded-xl font-medium hover:bg-indigo-600 transition">Save Changes</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Floating AI Chat Assistant -->
+    <div class="fixed bottom-6 right-6 z-50">
+        <!-- Chat Toggle Button -->
+        <button id="chat-toggle" class="w-14 h-14 rounded-full bg-gradient-to-r from-primary to-secondary text-white shadow-glow flex items-center justify-center text-2xl hover:scale-105 transition-transform absolute bottom-0 right-0 z-10">
+            <i class="ph ph-sparkle"></i>
+        </button>
+
+        <!-- Chat Window -->
+        <div id="chat-widget" class="collapsed absolute bottom-16 right-0 w-[350px] h-[450px] glass rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700">
+            <!-- Header -->
+            <div class="bg-gradient-to-r from-primary to-secondary p-4 flex justify-between items-center text-white">
+                <div class="flex items-center gap-2">
+                    <i class="ph ph-robot text-2xl"></i>
+                    <h3 class="font-bold">PlanAI Assistant</h3>
+                </div>
+                <button id="chat-close" class="text-white hover:text-slate-200"><i class="ph ph-x text-lg"></i></button>
+            </div>
+            
+            <!-- Messages -->
+            <div id="chat-messages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-3 text-sm">
+                <div class="self-start bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl rounded-tl-sm max-w-[85%] border border-slate-200 dark:border-slate-700">
+                    Hello! I'm your PlanAI assistant. How can I help you organize your day? Try asking: "Do I have enough time for a 2hr project?"
+                </div>
+            </div>
+
+            <!-- Input -->
+            <div class="p-3 border-t border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-900/50">
+                <form id="chat-form" class="relative flex items-center">
+                    <input type="text" id="chat-input" placeholder="Ask about your schedule..." class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-full pl-4 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-primary text-sm">
+                    <button type="submit" class="absolute right-2 p-1.5 text-primary hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-full transition">
+                        <i class="ph ph-paper-plane-right text-lg"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Task Modal -->
+    <div id="task-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4 opacity-0 transition-opacity">
+        <div class="bg-white dark:bg-darkCard rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform scale-95 transition-transform duration-300" id="task-modal-content">
+            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+                <h3 class="font-bold text-lg" id="modal-title">Add New Task</h3>
+                <button onclick="closeTaskModal()" class="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"><i class="ph ph-x"></i></button>
+            </div>
+            <form id="task-form" class="p-6 space-y-4">
+                <input type="hidden" id="task-id">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Task Name</label>
+                    <input type="text" id="task-title" required class="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-primary">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Priority</label>
+                        <select id="task-priority" class="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none">
+                            <option value="High">High</option>
+                            <option value="Medium" selected>Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Category</label>
+                        <select id="task-category" class="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none">
+                            <option value="Work">Work</option>
+                            <option value="Study">Study</option>
+                            <option value="Personal">Personal</option>
+                            <option value="Health">Health</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Deadline Date</label>
+                        <input type="date" id="task-date" required class="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Est. Duration (hrs)</label>
+                        <input type="number" step="0.5" id="task-duration" value="1" min="0.5" required class="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none">
+                    </div>
+                </div>
+                <div class="pt-4 flex gap-3">
+                    <button type="button" onclick="closeTaskModal()" class="flex-1 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 transition font-medium">Cancel</button>
+                    <button type="submit" class="flex-1 bg-primary text-white px-4 py-2 rounded-xl font-medium hover:bg-indigo-600 transition shadow-glow">Save Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAIN APPLICATION LOGIC -->
+    <script>
+        // --- Configuration & API ---
+        const apiKey = ""; // Environment provides key at runtime
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent";
+
+        // --- State Management ---
+        const defaultTasks = [
+            { id: 't1', title: 'Java Project', priority: 'High', duration: 2, date: new Date().toISOString().split('T')[0], category: 'Work', completed: false },
+            { id: 't2', title: 'Mathematics Homework', priority: 'Medium', duration: 1, date: new Date().toISOString().split('T')[0], category: 'Study', completed: false },
+            { id: 't3', title: 'Gym Workout', priority: 'Medium', duration: 1, date: new Date().toISOString().split('T')[0], category: 'Health', completed: false },
+            { id: 't4', title: 'Read Book', priority: 'Low', duration: 0.5, date: new Date(Date.now() + 86400000).toISOString().split('T')[0], category: 'Personal', completed: false },
+            { id: 't5', title: 'Team Meeting', priority: 'High', duration: 0.75, date: new Date().toISOString().split('T')[0], category: 'Work', completed: true },
+        ];
+
+        let state = {
+            tasks: JSON.parse(localStorage.getItem('planai_tasks')) || defaultTasks,
+            schedule: JSON.parse(localStorage.getItem('planai_schedule')) || [],
+            settings: JSON.parse(localStorage.getItem('planai_settings')) || {
+                name: 'Alex Doe',
+                workStart: '09:00',
+                workEnd: '18:00',
+                breakDuration: 15,
+                darkMode: false
+            }
+        };
+
+        let tempAiSchedule = null; // Store generated schedule before applying
+        let currentMonth = new Date().getMonth();
+        let currentYear = new Date().getFullYear();
+        let charts = {};
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            applyTheme(state.settings.darkMode);
+            updateGreeting();
+            setupNavigation();
+            setupTaskFilters();
+            setupChatWidget();
+            
+            // Initial Renders
+            switchView('dashboard');
+            
+            // Event Listeners
+            document.getElementById('task-form').addEventListener('submit', handleTaskSubmit);
+            
+            // Request Notification Permission
+            if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
+                Notification.requestPermission();
+            }
+        });
+
+        // --- Core Functions ---
+        function saveState() {
+            localStorage.setItem('planai_tasks', JSON.stringify(state.tasks));
+            localStorage.setItem('planai_schedule', JSON.stringify(state.schedule));
+            localStorage.setItem('planai_settings', JSON.stringify(state.settings));
+            updateDashboardStats();
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass = type === 'error' ? 'bg-rose-500' : (type === 'info' ? 'bg-blue-500' : 'bg-emerald-500');
+            let icon = type === 'error' ? 'warning-circle' : (type === 'info' ? 'info' : 'check-circle');
+
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 toast`;
+            toast.innerHTML = `<i class="ph ph-${icon} text-xl"></i><span class="text-sm font-medium">${message}</span>`;
+            
+            container.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- Navigation & UI ---
+        function setupNavigation() {
+            const navLinks = document.querySelectorAll('.nav-btn');
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const view = e.currentTarget.dataset.view;
+                    switchView(view);
+                    
+                    // Update active state
+                    navLinks.forEach(l => {
+                        l.classList.remove('bg-indigo-50', 'dark:bg-indigo-900/30', 'text-primary', 'dark:text-indigo-400');
+                        l.classList.add('text-slate-600', 'dark:text-slate-400');
+                    });
+                    e.currentTarget.classList.add('bg-indigo-50', 'dark:bg-indigo-900/30', 'text-primary', 'dark:text-indigo-400');
+                    e.currentTarget.classList.remove('text-slate-600', 'dark:text-slate-400');
+                    
+                    // Mobile menu close
+                    if(window.innerWidth < 768) {
+                        document.querySelector('aside').classList.add('hidden');
+                    }
+                });
+            });
+
+            document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+                document.querySelector('aside').classList.toggle('hidden');
+                document.querySelector('aside').classList.add('fixed', 'w-full', 'bg-white', 'dark:bg-darkBg');
+            });
+        }
+
+        function switchView(viewId) {
+            document.querySelectorAll('.view-section').forEach(el => {
+                el.classList.add('hidden');
+                el.classList.remove('block');
+            });
+            const activeView = document.getElementById(`view-${viewId}`);
+            activeView.classList.remove('hidden');
+            activeView.classList.add('block');
+
+            // View specific logic
+            if (viewId === 'dashboard') renderDashboard();
+            if (viewId === 'tasks') renderTasks();
+            if (viewId === 'calendar') renderCalendar();
+            if (viewId === 'analytics') renderAnalytics();
+            if (viewId === 'settings') loadSettingsUI();
+        }
+
+        function updateGreeting() {
+            const hour = new Date().getHours();
+            let greeting = 'Good Evening';
+            if (hour < 12) greeting = 'Good Morning';
+            else if (hour < 18) greeting = 'Good Afternoon';
+            
+            document.getElementById('header-greeting').textContent = `${greeting}, ${state.settings.name.split(' ')[0]}!`;
+            
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('header-date').textContent = new Date().toLocaleDateString('en-US', options);
+            document.getElementById('sidebar-user-name').textContent = state.settings.name;
+        }
+
+        function applyTheme(isDark) {
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        }
+
+        // --- Dashboard Logic ---
+        function renderDashboard() {
+            updateDashboardStats();
+            renderTimeline();
+            renderUrgentTasks();
+        }
+
+        function updateDashboardStats() {
+            const todayStr = new Date().toISOString().split('T')[0];
+            const todaysTasks = state.tasks.filter(t => t.date === todayStr);
+            const completed = todaysTasks.filter(t => t.completed).length;
+            const pending = todaysTasks.length - completed;
+            
+            // Basic Score Calculation
+            let score = 100;
+            const overdue = state.tasks.filter(t => !t.completed && t.date < todayStr).length;
+            if (todaysTasks.length > 0) {
+                score = Math.round((completed / todaysTasks.length) * 100);
+            } else if (overdue > 0) {
+                score = 50;
+            }
+
+            document.getElementById('stat-total-tasks').textContent = todaysTasks.length;
+            document.getElementById('stat-completed-tasks').textContent = completed;
+            document.getElementById('stat-score').textContent = `${score}%`;
+            document.getElementById('stat-pending').textContent = pending + overdue;
+        }
+
+        function renderTimeline() {
+            const container = document.getElementById('timeline-container');
+            container.innerHTML = '';
+            
+            const todayStr = new Date().toISOString().split('T')[0];
+            let todaysSchedule = state.schedule.filter(s => s.date === todayStr);
+
+            if (todaysSchedule.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8">
+                        <i class="ph ph-calendar-blank text-4xl text-slate-300 mb-3"></i>
+                        <p class="text-slate-500">No schedule generated for today yet.</p>
+                        <button onclick="switchView('ai-planner')" class="mt-3 text-primary font-medium hover:underline">Use AI Planner</button>
+                    </div>`;
+                return;
+            }
+
+            // Sort by start time
+            todaysSchedule.sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+            todaysSchedule.forEach((item, index) => {
+                const isTask = item.type === 'task';
+                const taskRef = isTask && item.taskId ? state.tasks.find(t => t.id === item.taskId) : null;
+                const isCompleted = taskRef ? taskRef.completed : false;
+                
+                let icon = 'clock';
+                let colorClass = 'bg-blue-100 text-blue-500';
+                
+                if (item.type === 'break') { icon = 'coffee'; colorClass = 'bg-amber-100 text-amber-500'; }
+                if (isCompleted) { icon = 'check-circle'; colorClass = 'bg-emerald-100 text-emerald-500'; }
+                if (taskRef && taskRef.priority === 'High' && !isCompleted) { colorClass = 'bg-rose-100 text-rose-500'; icon = 'warning-circle'; }
+
+                const el = document.createElement('div');
+                el.className = 'timeline-item relative flex gap-4 animate-fade-in';
+                el.style.animationDelay = `${index * 0.1}s`;
+                el.innerHTML = `
+                    <div class="w-16 flex flex-col items-end pt-1">
+                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300">${item.startTime}</span>
+                        <span class="text-[10px] text-slate-400">${item.endTime}</span>
+                    </div>
+                    <div class="timeline-dot relative flex-shrink-0 w-3 h-3 rounded-full mt-2 z-10 border-2 ${isCompleted ? 'bg-emerald-500 border-emerald-500' : 'bg-white dark:bg-darkBg border-primary'}"></div>
+                    <div class="flex-1 bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm flex items-start gap-3 hover:shadow-md transition">
+                        <div class="p-2 rounded-lg ${colorClass}"><i class="ph ph-${icon} text-lg"></i></div>
+                        <div>
+                            <h4 class="font-bold text-sm ${isCompleted ? 'line-through text-slate-400' : ''}">${item.title}</h4>
+                            ${item.reason ? `<p class="text-xs text-slate-500 mt-1"><i class="ph ph-sparkle text-secondary"></i> ${item.reason}</p>` : ''}
+                        </div>
+                        ${isTask && !isCompleted ? `
+                            <button onclick="toggleTaskStatus('${taskRef.id}')" class="ml-auto w-6 h-6 rounded border border-slate-300 dark:border-slate-600 flex items-center justify-center hover:bg-emerald-50 dark:hover:bg-emerald-900/30 hover:border-emerald-500 text-transparent hover:text-emerald-500 transition">
+                                <i class="ph ph-check"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function renderUrgentTasks() {
+            const container = document.getElementById('urgent-tasks-container');
+            container.innerHTML = '';
+            
+            const todayStr = new Date().toISOString().split('T')[0];
+            const urgent = state.tasks.filter(t => !t.completed && (t.priority === 'High' || t.date <= todayStr)).slice(0, 4);
+
+            if (urgent.length === 0) {
+                container.innerHTML = `<p class="text-sm text-slate-500 text-center py-4">All caught up!</p>`;
+                return;
+            }
+
+            urgent.forEach(t => {
+                const el = document.createElement('div');
+                el.className = 'flex items-center gap-3 p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700';
+                el.innerHTML = `
+                    <div class="w-2 h-2 rounded-full ${t.priority === 'High' ? 'bg-rose-500' : 'bg-amber-500'}"></div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-bold truncate">${t.title}</p>
+                        <p class="text-xs text-slate-500">${t.duration}h • ${t.category}</p>
+                    </div>
+                    <button onclick="toggleTaskStatus('${t.id}')" class="w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center hover:bg-emerald-500 hover:text-white hover:border-emerald-500 transition"><i class="ph ph-check text-xs"></i></button>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        // --- Tasks Logic ---
+        function setupTaskFilters() {
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.filter-btn').forEach(b => {
+                        b.classList.remove('bg-slate-800', 'text-white', 'dark:bg-slate-200', 'dark:text-slate-900');
+                        b.classList.add('bg-white', 'text-slate-700', 'dark:bg-darkCard', 'dark:text-slate-300');
+                    });
+                    e.target.classList.add('bg-slate-800', 'text-white', 'dark:bg-slate-200', 'dark:text-slate-900');
+                    e.target.classList.remove('bg-white', 'text-slate-700', 'dark:bg-darkCard', 'dark:text-slate-300');
+                    
+                    renderTasks(e.target.dataset.filter);
+                });
+            });
+
+            document.getElementById('task-search').addEventListener('input', (e) => {
+                renderTasks('all', e.target.value.toLowerCase());
+            });
+        }
+
+        function renderTasks(filter = 'all', searchQuery = '') {
+            const container = document.getElementById('tasks-list');
+            container.innerHTML = '';
+            
+            const todayStr = new Date().toISOString().split('T')[0];
+            let filteredTasks = state.tasks;
+
+            if (filter === 'today') filteredTasks = filteredTasks.filter(t => t.date === todayStr && !t.completed);
+            if (filter === 'high') filteredTasks = filteredTasks.filter(t => t.priority === 'High' && !t.completed);
+            if (filter === 'completed') filteredTasks = filteredTasks.filter(t => t.completed);
+            if (filter === 'all') filteredTasks = filteredTasks.filter(t => !t.completed).concat(filteredTasks.filter(t => t.completed)); // Pending first
+
+            if (searchQuery) {
+                filteredTasks = filteredTasks.filter(t => t.title.toLowerCase().includes(searchQuery));
+            }
+
+            if (filteredTasks.length === 0) {
+                container.innerHTML = `<div class="p-8 text-center text-slate-500">No tasks found matching criteria.</div>`;
+                return;
+            }
+
+            filteredTasks.forEach(t => {
+                let badgeColor = 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400';
+                if (t.priority === 'High') badgeColor = 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400';
+                if (t.priority === 'Low') badgeColor = 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300';
+                
+                const isOverdue = t.date < todayStr && !t.completed;
+
+                const el = document.createElement('div');
+                el.className = `p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition group ${t.completed ? 'opacity-60' : ''}`;
+                el.innerHTML = `
+                    <div class="flex items-center gap-4 flex-1">
+                        <button onclick="toggleTaskStatus('${t.id}')" class="w-5 h-5 rounded border ${t.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 text-transparent'} flex items-center justify-center flex-shrink-0 transition-colors">
+                            <i class="ph ph-check text-xs"></i>
+                        </button>
+                        <div>
+                            <h4 class="font-semibold text-sm ${t.completed ? 'line-through text-slate-500' : ''}">${t.title}</h4>
+                            <div class="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                                <span class="px-2 py-0.5 rounded ${badgeColor}">${t.priority}</span>
+                                <span><i class="ph ph-clock mr-1"></i>${t.duration}h</span>
+                                <span><i class="ph ph-tag mr-1"></i>${t.category}</span>
+                                <span class="${isOverdue ? 'text-rose-500 font-medium' : ''}"><i class="ph ph-calendar mr-1"></i>${t.date === todayStr ? 'Today' : t.date}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button onclick="editTask('${t.id}')" class="p-2 text-slate-400 hover:text-primary transition"><i class="ph ph-pencil-simple text-lg"></i></button>
+                        <button onclick="deleteTask('${t.id}')" class="p-2 text-slate-400 hover:text-rose-500 transition"><i class="ph ph-trash text-lg"></i></button>
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function toggleTaskStatus(id) {
+            const task = state.tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                saveState();
+                
+                // Refresh current view logic
+                if (document.getElementById('view-tasks').classList.contains('block')) renderTasks();
+                if (document.getElementById('view-dashboard').classList.contains('block')) renderDashboard();
+                if (task.completed) showToast('Task marked complete!', 'success');
+            }
+        }
+
+        function openTaskModal() {
+            document.getElementById('task-form').reset();
+            document.getElementById('task-id').value = '';
+            document.getElementById('task-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('modal-title').textContent = 'Add New Task';
+            
+            const modal = document.getElementById('task-modal');
+            const content = document.getElementById('task-modal-content');
+            
+            modal.classList.remove('hidden');
+            // Small delay for transition
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                content.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeTaskModal() {
+            const modal = document.getElementById('task-modal');
+            const content = document.getElementById('task-modal-content');
+            
+            modal.classList.add('opacity-0');
+            content.classList.add('scale-95');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        function handleTaskSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('task-id').value;
+            const taskData = {
+                id: id || 't_' + Date.now(),
+                title: document.getElementById('task-title').value,
+                priority: document.getElementById('task-priority').value,
+                category: document.getElementById('task-category').value,
+                date: document.getElementById('task-date').value,
+                duration: parseFloat(document.getElementById('task-duration').value),
+                completed: false
+            };
+
+            if (id) {
+                const idx = state.tasks.findIndex(t => t.id === id);
+                taskData.completed = state.tasks[idx].completed;
+                state.tasks[idx] = taskData;
+                showToast('Task updated successfully');
+            } else {
+                state.tasks.push(taskData);
+                showToast('Task added successfully');
+            }
+
+            saveState();
+            closeTaskModal();
+            renderTasks();
+            renderDashboard();
+        }
+
+        function editTask(id) {
+            const task = state.tasks.find(t => t.id === id);
+            if (!task) return;
+            
+            document.getElementById('task-id').value = task.id;
+            document.getElementById('task-title').value = task.title;
+            document.getElementById('task-priority').value = task.priority;
+            document.getElementById('task-category').value = task.category;
+            document.getElementById('task-date').value = task.date;
+            document.getElementById('task-duration').value = task.duration;
+            
+            document.getElementById('modal-title').textContent = 'Edit Task';
+            openTaskModal();
+        }
+
+        function deleteTask(id) {
+            if(confirm('Are you sure you want to delete this task?')) {
+                state.tasks = state.tasks.filter(t => t.id !== id);
+                saveState();
+                renderTasks();
+                renderDashboard();
+                showToast('Task deleted', 'info');
+            }
+        }
+
+        // --- Calendar Logic ---
+        function renderCalendar() {
+            const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            document.getElementById('calendar-month-year').textContent = `${monthNames[currentMonth]} ${currentYear}`;
+            
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+            
+            const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+            const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            // Padding days
+            for (let i = 0; i < firstDay; i++) {
+                grid.appendChild(createCalendarCell(''));
+            }
+
+            // Days
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+                const cellTasks = state.tasks.filter(t => t.date === dateStr);
+                
+                const isToday = dateStr === todayStr;
+                grid.appendChild(createCalendarCell(i, isToday, cellTasks));
+            }
+        }
+
+        function createCalendarCell(dayNumber, isToday = false, tasks = []) {
+            const el = document.createElement('div');
+            el.className = `bg-white dark:bg-darkCard min-h-[100px] p-2 flex flex-col group transition hover:bg-slate-50 dark:hover:bg-slate-800 ${isToday ? 'bg-indigo-50/50 dark:bg-indigo-900/10' : ''}`;
+            
+            if (!dayNumber) {
+                el.className = "bg-slate-50 dark:bg-slate-800/50 min-h-[100px] p-2";
+                return el;
+            }
+
+            let html = `
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-sm font-semibold ${isToday ? 'bg-primary text-white w-6 h-6 rounded-full flex items-center justify-center' : 'text-slate-700 dark:text-slate-300'}">${dayNumber}</span>
+                    <button class="text-primary opacity-0 group-hover:opacity-100 transition-opacity text-xs" onclick="openTaskModal()"><i class="ph ph-plus"></i></button>
+                </div>
+                <div class="flex-1 space-y-1 overflow-y-auto max-h-[80px] scrollbar-hide">
+            `;
+            
+            tasks.forEach(t => {
+                let bg = 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300';
+                if(t.priority === 'High') bg = 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300';
+                
+                html += `<div class="text-[10px] p-1 rounded truncate ${t.completed ? 'opacity-50 line-through bg-slate-100 text-slate-500' : bg}" title="${t.title}">${t.title}</div>`;
+            });
+            
+            html += `</div>`;
+            el.innerHTML = html;
+            return el;
+        }
+
+        function changeMonth(delta) {
+            currentMonth += delta;
+            if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+            if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+            renderCalendar();
+        }
+
+        // --- AI Planning Logic (Gemini API) ---
+        // Implement exponential backoff for API calls
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            let delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        const err = await response.text();
+                        throw new Error(`HTTP ${response.status}: ${err}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        }
+
+        async function generateAIResponse(promptText, useSchema = false) {
+            if (!apiKey) {
+                // In a real environment, this won't hit if apiKey is injected, but good for demo
+                console.warn("API Key empty. Using mock data for demonstration.");
+                return getMockAIResponse(useSchema); 
+            }
+
+            const url = `${API_URL}?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: promptText }] }],
+                systemInstruction: {
+                    parts: [{ text: "You are PlanAI, an expert productivity assistant. Organize tasks efficiently, include reasonable breaks, avoid impossible schedules. Respect user's available time." }]
+                }
+            };
+
+            if (useSchema) {
+                payload.generationConfig = {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING" },
+                                startTime: { type: "STRING" }, 
+                                endTime: { type: "STRING" },   
+                                category: { type: "STRING" },
+                                type: { type: "STRING" }, 
+                                reason: { type: "STRING" },
+                                taskId: { type: "STRING", description: "ID of the original task, or empty if it's a break" }
+                            },
+                            required: ["title", "startTime", "endTime", "type", "reason"]
+                        }
+                    }
+                };
+            }
+
+            try {
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                return result.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error("AI Generation Error:", error);
+                throw error;
+            }
+        }
+
+        // Mock fallback if API key is missing during testing
+        function getMockAIResponse(useSchema) {
+            return new Promise((resolve) => {
+                setTimeout(() => {
+                    if(useSchema) {
+                        const mockSch = [
+                            {title: "Deep Work Session", startTime: "09:00", endTime: "10:30", type: "task", category: "Work", reason: "Tackling hardest task when energy is high", taskId: "t1"},
+                            {title: "Break", startTime: "10:30", endTime: "10:45", type: "break", category: "Rest", reason: "Rest eyes and stretch"},
+                            {title: "Mathematics Homework", startTime: "10:45", endTime: "11:45", type: "task", category: "Study", reason: "Knocking out secondary priority", taskId: "t2"},
+                            {title: "Lunch Break", startTime: "12:00", endTime: "13:00", type: "break", category: "Rest", reason: "Fuel up"}
+                        ];
+                        resolve(JSON.stringify(mockSch));
+                    } else {
+                        resolve("Based on your schedule, I suggest tackling the Java project first thing in the morning when you're fresh, followed by a short break before math.");
+                    }
+                }, 1500);
+            });
+        }
+
+        async function quickPlan(type) {
+            let prompt = "";
+            const todayStr = new Date().toISOString().split('T')[0];
+            const pendingTasks = state.tasks.filter(t => !t.completed);
+            
+            if (type === 'day') {
+                document.getElementById('ai-custom-prompt').value = `Plan my day for today (${todayStr}). Prioritize high priority tasks and those due soon.`;
+            } else if (type === 'week') {
+                document.getElementById('ai-custom-prompt').value = `Spread my pending tasks evenly over the next 7 days, considering estimated durations.`;
+            } else if (type === 'prioritize') {
+                document.getElementById('ai-custom-prompt').value = `Review my tasks and tell me exactly which 3 I should focus on today to maximize productivity and meet deadlines.`;
+            }
+            
+            // Auto trigger generation if day/week
+            if (type === 'day') document.getElementById('btn-generate-schedule').click();
+        }
+
+        document.getElementById('btn-generate-schedule').addEventListener('click', async () => {
+            const userPrompt = document.getElementById('ai-custom-prompt').value;
+            const startTime = document.getElementById('ai-start-time').value;
+            const endTime = document.getElementById('ai-end-time').value;
+            const todayStr = new Date().toISOString().split('T')[0];
+            
+            const pending = state.tasks.filter(t => !t.completed);
+            if (pending.length === 0) {
+                showToast("You have no pending tasks to schedule!", "info");
+                return;
+            }
+
+            // UI changes
+            document.getElementById('ai-loading').classList.remove('hidden');
+            document.getElementById('ai-loading').classList.add('flex');
+            document.getElementById('ai-result-container').classList.add('hidden');
+            
+            const fullPrompt = `
+                User Request: ${userPrompt || 'Create an optimal schedule for today.'}
+                Date: ${todayStr}
+                Available Working Hours: ${startTime} to ${endTime}
+                Pending Tasks: ${JSON.stringify(pending)}
+                
+                Instructions:
+                1. Create a chronological schedule for today.
+                2. Do NOT exceed the available working hours.
+                3. Include 15-minute breaks after long tasks (1.5h+) and a 1-hour lunch break around noon if applicable.
+                4. Match 'taskId' exactly with the provided pending tasks. For breaks, leave taskId empty or null.
+                5. Return strictly valid JSON array.
+            `;
+
+            try {
+                const responseStr = await generateAIResponse(fullPrompt, true);
+                const scheduleData = JSON.parse(responseStr);
+                
+                // Add date to parsed items
+                tempAiSchedule = scheduleData.map(item => ({...item, date: todayStr}));
+                
+                renderAiPreview(tempAiSchedule);
+                
+                document.getElementById('ai-loading').classList.add('hidden');
+                document.getElementById('ai-loading').classList.remove('flex');
+                document.getElementById('ai-result-container').classList.remove('hidden');
+                showToast("AI Schedule Generated Successfully", "success");
+
+            } catch (error) {
+                console.error(error);
+                document.getElementById('ai-loading').classList.add('hidden');
+                document.getElementById('ai-loading').classList.remove('flex');
+                showToast("Failed to generate schedule. Please try again.", "error");
+            }
+        });
+
+        function renderAiPreview(scheduleItems) {
+            const container = document.getElementById('ai-preview-list');
+            container.innerHTML = '';
+            
+            scheduleItems.forEach(item => {
+                const isBreak = item.type === 'break';
+                const el = document.createElement('div');
+                el.className = `p-3 rounded-lg flex items-center justify-between border ${isBreak ? 'bg-slate-50 border-slate-200 dark:bg-slate-800/50 dark:border-slate-700' : 'bg-white border-indigo-100 dark:bg-darkCard dark:border-indigo-900/30'} shadow-sm`;
+                el.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="font-mono text-sm font-semibold text-slate-500 w-24">${item.startTime} - ${item.endTime}</span>
+                        <div>
+                            <p class="font-bold text-sm ${isBreak ? 'text-slate-500' : ''}">${item.title}</p>
+                            <p class="text-xs text-slate-400 italic">${item.reason}</p>
+                        </div>
+                    </div>
+                    ${!isBreak ? `<span class="text-xs px-2 py-1 bg-indigo-50 text-indigo-600 rounded-md dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800">AI Planned</span>` : ''}
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function applyAiSchedule() {
+            if (!tempAiSchedule) return;
+            
+            const todayStr = new Date().toISOString().split('T')[0];
+            // Remove old schedule for today
+            state.schedule = state.schedule.filter(s => s.date !== todayStr);
+            // Append new
+            state.schedule = state.schedule.concat(tempAiSchedule);
+            
+            saveState();
+            tempAiSchedule = null;
+            document.getElementById('ai-result-container').classList.add('hidden');
+            
+            // Redirect to dashboard
+            showToast("Schedule applied! Redirecting to Dashboard.");
+            setTimeout(() => { switchView('dashboard'); }, 1000);
+        }
+
+        // --- AI Chat Widget ---
+        function setupChatWidget() {
+            const toggle = document.getElementById('chat-toggle');
+            const widget = document.getElementById('chat-widget');
+            const closeBtn = document.getElementById('chat-close');
+            const form = document.getElementById('chat-form');
+            const input = document.getElementById('chat-input');
+            const msgs = document.getElementById('chat-messages');
+
+            const toggleChat = () => widget.classList.toggle('collapsed');
+            
+            toggle.addEventListener('click', toggleChat);
+            closeBtn.addEventListener('click', toggleChat);
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const text = input.value.trim();
+                if(!text) return;
+
+                // Add user msg
+                msgs.innerHTML += `<div class="self-end bg-primary text-white p-3 rounded-2xl rounded-tr-sm max-w-[85%] shadow-sm">${text}</div>`;
+                input.value = '';
+                msgs.scrollTop = msgs.scrollHeight;
+
+                // Add loading indicator
+                const loadId = 'msg-' + Date.now();
+                msgs.innerHTML += `<div id="${loadId}" class="self-start bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl rounded-tl-sm border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-slate-500">
+                    <i class="ph ph-circle-notch animate-spin"></i> Thinking...
+                </div>`;
+                msgs.scrollTop = msgs.scrollHeight;
+
+                const contextPrompt = `
+                    User asks: "${text}"
+                    Context: Today is ${new Date().toLocaleDateString()}.
+                    Pending Tasks: ${JSON.stringify(state.tasks.filter(t=>!t.completed))}
+                    Respond concisely, helpful, and like an expert AI productivity coach. Keep it under 3 sentences.
+                `;
+
+                try {
+                    const aiReply = await generateAIResponse(contextPrompt, false);
+                    document.getElementById(loadId).remove();
+                    msgs.innerHTML += `<div class="self-start bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl rounded-tl-sm max-w-[85%] border border-slate-200 dark:border-slate-700 leading-relaxed">${aiReply}</div>`;
+                } catch (err) {
+                    document.getElementById(loadId).remove();
+                    msgs.innerHTML += `<div class="self-start bg-rose-50 text-rose-600 p-3 rounded-2xl rounded-tl-sm border border-rose-200">Sorry, I had trouble connecting. Please try again later.</div>`;
+                }
+                msgs.scrollTop = msgs.scrollHeight;
+            });
+        }
+
+        // --- Analytics (Chart.js) ---
+        function renderAnalytics() {
+            // Destroy existing charts if any
+            if(charts.weekly) charts.weekly.destroy();
+            if(charts.category) charts.category.destroy();
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+
+            Chart.defaults.color = textColor;
+            Chart.defaults.font.family = 'Inter';
+
+            // Weekly Chart
+            const ctxWeekly = document.getElementById('weeklyChart').getContext('2d');
+            
+            // Mock Data for past 7 days
+            const labels = [];
+            const dataCompleted = [];
+            const dataAdded = [];
+            
+            for(let i=6; i>=0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                labels.push(d.toLocaleDateString('en-US', {weekday: 'short'}));
+                // random mock data based on task completion
+                dataCompleted.push(Math.floor(Math.random() * 5) + (i === 0 ? state.tasks.filter(t=>t.completed).length : 2));
+                dataAdded.push(Math.floor(Math.random() * 4) + 2);
+            }
+
+            charts.weekly = new Chart(ctxWeekly, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Completed', data: dataCompleted, backgroundColor: '#10b981', borderRadius: 6 },
+                        { label: 'Added', data: dataAdded, backgroundColor: '#6366f1', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { 
+                        y: { beginAtZero: true, grid: { color: gridColor } },
+                        x: { grid: { display: false } }
+                    },
+                    plugins: { legend: { position: 'top' } }
+                }
+            });
+
+            // Category Chart
+            const ctxCat = document.getElementById('categoryChart').getContext('2d');
+            
+            const cats = ['Work', 'Study', 'Personal', 'Health'];
+            const catData = cats.map(c => state.tasks.filter(t => t.category === c).length || (Math.random()*5+1)); // Fallback mock if 0
+
+            charts.category = new Chart(ctxCat, {
+                type: 'doughnut',
+                data: {
+                    labels: cats,
+                    datasets: [{
+                        data: catData,
+                        backgroundColor: ['#6366f1', '#a855f7', '#ec4899', '#14b8a6'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'right' } },
+                    cutout: '70%'
+                }
+            });
+        }
+
+        // --- Settings ---
+        function loadSettingsUI() {
+            document.getElementById('setting-name').value = state.settings.name;
+            document.getElementById('setting-work-start').value = state.settings.workStart;
+            document.getElementById('setting-work-end').value = state.settings.workEnd;
+            document.getElementById('setting-break').value = state.settings.breakDuration;
+            document.getElementById('theme-toggle').checked = state.settings.darkMode;
+        }
+
+        function saveSettings() {
+            state.settings = {
+                name: document.getElementById('setting-name').value,
+                workStart: document.getElementById('setting-work-start').value,
+                workEnd: document.getElementById('setting-work-end').value,
+                breakDuration: parseInt(document.getElementById('setting-break').value),
+                darkMode: document.getElementById('theme-toggle').checked
+            };
+            
+            saveState();
+            applyTheme(state.settings.darkMode);
+            updateGreeting();
+            showToast('Settings saved successfully!');
+            
+            // Re-render charts if analytics view is active to update colors
+            if(document.getElementById('view-analytics').classList.contains('block')) {
+                renderAnalytics();
+            }
+        }
+
+    </script>
+</body>
+</html>
